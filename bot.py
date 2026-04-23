@@ -1,101 +1,80 @@
 import asyncio
+import os
+import re
 import requests
 from aiogram import Bot, Dispatcher, types
-from aiogram.filters import CommandStart
-from aiogram.types import Message
-from aiogram.client.default import DefaultBotProperties
 
-TOKEN = "8760442070:AAGez_kvJNrXNsv92alqs1acMHHBIDxUOs8"
+TOKEN =  "8760442070:AAGez_kvJNrXNsv92alqs1acMHHBIDxUOs8"
 CHANNEL = "@halyava_ali_shop_ua"
 
-bot = Bot(token=TOKEN, default=DefaultBotProperties(parse_mode="HTML"))
+
+bot = Bot(token=TOKEN)
 dp = Dispatcher()
 
-# 🔥 анти-дублікати
-posted_links = set()
-
-
-def clean_link(text: str):
-    if not text:
-        return None
-    text = text.strip()
-
-    # беремо тільки перше посилання
-    if "http" in text:
-        return text.split()[0]
-
-    return None
-
-
-def get_data(url: str):
+def get_image(link):
     try:
-        r = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        r = requests.get(link, timeout=5)
         html = r.text
 
-        title = "🔥 Топ товар з AliExpress"
-        if "<title>" in html:
-            title = html.split("<title>")[1].split("</title>")[0]
-
-        image = None
-        if 'property="og:image"' in html:
-            image = html.split('property="og:image" content="')[1].split('"')[0]
-
-        return title[:100], image
+        img = re.search(r'<meta property="og:image" content="(.*?)"', html)
+        if img:
+            return img.group(1)
     except:
-        return "🔥 Топ товар", None
+        return None
 
+def make_text():
+    return """🔥 Халява з AliExpress
 
-@dp.message(CommandStart())
-async def start(message: Message):
-    await message.answer("Кинь реферальну ссылку — я запощу в канал.")
+🔥🔥 Топ товар
 
-
-@dp.message()
-async def handle(message: Message):
-    link = clean_link(message.text)
-
-    if not link:
-        await message.answer("❌ Кинь нормальну ссылку")
-        return
-
-    # ❌ якщо вже постили — не повторюємо
-    if link in posted_links:
-        await message.answer("⚠️ Вже було запощено")
-        return
-
-    title, image = get_data(link)
-
-    text = f"""🔥 {title}
-
-💰 Вигідна пропозиція
-⚡ Не пропусти
+💰 Вигідна пропозиція  
+⚡ Не пропусти  
 
 👇 Купити:"""
 
-    kb = types.InlineKeyboardMarkup(
+@dp.message()
+async def handler(msg: types.Message):
+    if not msg.text:
+        return
+
+    link = re.findall(r'(https?://\S+)', msg.text)
+    if not link:
+        return
+
+    link = link[0]
+
+    keyboard = types.InlineKeyboardMarkup(
         inline_keyboard=[
             [types.InlineKeyboardButton(text="🛒 Купити", url=link)]
         ]
     )
 
+    caption = make_text()
+    image = get_image(link)
+
     try:
         if image:
-            await bot.send_photo(chat_id=CHANNEL, photo=image, caption=text, reply_markup=kb)
+            await bot.send_photo(
+                CHANNEL,
+                photo=image,
+                caption=caption,
+                reply_markup=keyboard
+            )
         else:
-            await bot.send_message(chat_id=CHANNEL, text=text, reply_markup=kb)
+            await bot.send_message(
+                CHANNEL,
+                caption,
+                reply_markup=keyboard,
+                disable_web_page_preview=True
+            )
 
-        # ✅ запам’ятали
-        posted_links.add(link)
-
-        await message.answer("✅ Запощено")
+        await msg.answer("✅ Як у топ каналів")
 
     except Exception as e:
-        await message.answer(f"❌ Помилка: {e}")
-
+        await msg.answer(f"❌ {e}")
 
 async def main():
     await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
     asyncio.run(main())
